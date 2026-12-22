@@ -20,7 +20,11 @@ const FOREIGN_KEYS_SQL = `
   JOIN pg_attribute af ON af.attrelid = c.confrelid AND af.attnum = c.confkey[1]
   WHERE c.contype = 'f' AND c.connamespace = 'public'::regnamespace
   ORDER BY 1, 2
+  
 `;
+const MAX_VALUES = 20;
+const TEXT_TYPES = ["text", "character varying", "character"];
+const quoteIdent = (name) => `"${name.replace(/"/g, '""')}"`;
 
 export async function getSchema(pool) {
   // ----- Part A: tables + columns -----
@@ -36,9 +40,29 @@ export async function getSchema(pool) {
             name: row.column_name,
             type: row.data_type,
         })
-    // TODO 1: if tables[row.table_name] doesn't exist yet, create it as { columns: [] }
 
-    // TODO 2: push { name: row.column_name, type: row.data_type } into that table's columns
+  }
+    // ----- Part A2: list the values of small text columns -----
+  for (const [tableName, table] of Object.entries(tables)) {
+    for (const column of table.columns) {
+      // 1. Only text columns
+      if (!TEXT_TYPES.includes(column.type)) continue;
+
+      // 2. Ask for at most 21 different values
+      const sql = `
+        SELECT DISTINCT ${quoteIdent(column.name)} AS value
+        FROM ${quoteIdent(tableName)}
+        WHERE ${quoteIdent(column.name)} IS NOT NULL
+        ORDER BY 1
+        LIMIT ${MAX_VALUES + 1}
+      `;
+      const { rows } = await pool.query(sql);
+
+      // 3. 20 or fewer → attach them
+      if (rows.length <= MAX_VALUES) {
+        column.values = rows.map((r) => r.value);
+      }
+    }
   }
 
   // ----- Part B: foreign keys -----
@@ -52,6 +76,37 @@ export async function getSchema(pool) {
     toTable: r.to_table,
     toColumn: r.to_column,
   }));
-
+//   console.log("wdwdwdw",tables.customers.columns)
   return { tables, foreignKeys };
 }
+
+// Turn the schema object into plain text for the AI prompt
+export function formatSchema(schema) {
+  const lines = [];
+
+  for (const [tableName, table] of Object.entries(schema.tables)) {
+    lines.push(`Table ${tableName}:`);
+
+    for (const column of table.columns) {
+      let line = `  - ${column.name} (${column.type})`;
+
+      if (column.values) {
+        const list = column.values.map((v) => `'${v}'`).join(", ");
+        line += ` — one of: ${list}`;
+      }
+
+      lines.push(line);
+    }
+
+    lines.push(""); // blank line between tables
+  }
+
+  lines.push("Relationships:");
+  for (const fk of schema.foreignKeys) {
+    lines.push(`  - ${fk.fromTable}.${fk.fromColumn} → ${fk.toTable}.${fk.toColumn}`);
+  }
+//   console.log("lines",lines)
+  return lines.join("\n");
+  
+}
+
