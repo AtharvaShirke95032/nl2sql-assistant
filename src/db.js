@@ -7,3 +7,8 @@ const { Pool } = pg;
 export const adminPool = new Pool({
   connectionString: process.env.ADMIN_DATABASE_URL,
 });
+
+// Read-only connection: the ONLY pool allowed to run LLM-generated SQL.
+export const readonlyPool = new Pool({
+  connectionString: process.env.READONLY_DATABASE_URL,
+});
