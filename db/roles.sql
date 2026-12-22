@@ -31,3 +31,6 @@ ALTER ROLE readonly SET default_transaction_read_only = on;
 
 -- readonly can have at most 10 connections open at the same time
 ALTER ROLE readonly CONNECTION LIMIT 10;
+
+-- Cancel any single query from readonly that runs longer than 5 seconds
+ALTER ROLE readonly SET statement_timeout = '5s';
