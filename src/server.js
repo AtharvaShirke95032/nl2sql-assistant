@@ -4,6 +4,7 @@ import { z } from "zod";
 import { readonlyPool } from "./db.js";
 import { assertReadOnlyUser } from "./safety-check.js";
 import { getSchema, formatSchema } from "./schema.js";
+import { askQuestion } from "./pipeline.js";
 
 const PORT = process.env.PORT || 3000;
 
@@ -40,8 +41,21 @@ app.post("/ask", async (req, res) => {
   }
   const { question } = parsed.data;
 
-  // 2. (Next step: generate → validate → run → answer)
-  res.json({ status: "ok", question, note: "pipeline not wired yet" });
+  // 2. Run the pipeline
+  try {
+    const result = await askQuestion(question, { schemaText, allowedTables });
+    res.json(result);
+  } catch (err) {
+    // Something outside the normal flow failed, usually Gemini being unavailable
+    console.error("❌ /ask failed:", err.message);
+    const busy = err.status === 429 || err.status === 503;
+    res.status(busy ? 503 : 500).json({
+      status: "error",
+      error: busy
+        ? "The AI service is busy right now. Please try again in a moment."
+        : "Something went wrong while answering your question.",
+    });
+  }
 });
 
 app.listen(PORT, () => {
