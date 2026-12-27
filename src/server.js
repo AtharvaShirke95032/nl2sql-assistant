@@ -5,6 +5,8 @@ import { readonlyPool } from "./db.js";
 import { assertReadOnlyUser } from "./safety-check.js";
 import { getSchema, formatSchema } from "./schema.js";
 import { askQuestion } from "./pipeline.js";
+import { redisClient } from "./redis.js";
+import { rateLimiter } from "atomic-ratelimit";
 
 const PORT = process.env.PORT || 3000;
 
@@ -15,6 +17,8 @@ const schemaText = formatSchema(schema);                // text for the AI
 const allowedTables = Object.keys(schema.tables);       // list for the validator
 console.log(`📚 Schema loaded: ${allowedTables.length} tables (${allowedTables.join(", ")})`);
 
+await redisClient.connect();
+console.log("🧮 Connected to Redis");
 // ---------- Input rules for /ask ----------
 const AskBody = z.object({
   question: z
@@ -33,7 +37,17 @@ app.get("/health", (req, res) => {
   res.json({ status: "ok" });
 });
 
-app.post("/ask", async (req, res) => {
+// At most 5 questions per minute per IP
+const askLimiter = rateLimiter({
+  client: redisClient,
+  name: "ask",
+  algorithm: "token-bucket",
+  limit: 5,
+  windowMs: 60_000,
+  failOpen: false,   // Redis down → 503, never unlimited AI calls
+});
+
+app.post("/ask",askLimiter, async (req, res) => {
   // 1. Check the input
   const parsed = AskBody.safeParse(req.body);
   if (!parsed.success) {

@@ -1,4 +1,9 @@
 services:
+  redis:
+    image: redis:7-alpine
+    container_name: nl2sql-redis
+    ports:
+      - "6379:6379"
   postgres:
     image: postgres:17
     container_name: nl2sql-postgres
@@ -11,5 +16,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 
+  
 volumes:
   pgdata:
+
