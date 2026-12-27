@@ -65,10 +65,21 @@ RULES:
 }
 
 // ---------- Main function ----------
-export async function generateSql(question, schemaText) {
+export async function generateSql(question, schemaText,previousAttempts=[]) {
+  let contents = question;
+  if (previousAttempts.length > 0) {
+    const history = previousAttempts
+      .map((a, i) => `Attempt ${i + 1}:\nSQL: ${a.sql}\nError: ${a.error}`)
+      .join("\n\n");
+    contents = `${question}
+
+Your previous SQL failed. Read the errors and write a corrected query.
+
+${history}`;
+  }
   const response = await generateWithRetry({
     model: MODEL,
-    contents: question,
+    contents,
     config: {
       systemInstruction: buildSystemPrompt(schemaText),
       tools: [{ functionDeclarations: [generateSqlTool, refuseTool] }],
