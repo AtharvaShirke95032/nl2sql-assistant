@@ -6,10 +6,14 @@ import { summarizeResult } from "./summarizer.js";
 
 const MAX_ATTEMPTS = 3;   // first try + 2 fixes
 
-export async function askQuestion(question, { schemaText, allowedTables }) {
+export async function askQuestion(
+  question,
+  { schemaText, allowedTables },
+  { maxAttempts = MAX_ATTEMPTS, summarize = true } = {},   // optional, used by the benchmark
+) {
   const failedAttempts = [];   // grows with each failure, sent back to the AI
 
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     // 1. English → SQL (with earlier failures, if any)
     const generated = await generateSql(question, schemaText, failedAttempts);
     if (generated.type === "refuse") {
@@ -37,10 +41,12 @@ export async function askQuestion(question, { schemaText, allowedTables }) {
     // 4. Plain-English answer (optional)
     const columns = result.fields.map((f) => f.name);
     let answer = null;
-    try {
-      answer = await summarizeResult(question, columns, result.rows);
-    } catch (err) {
-      console.warn("⚠️ Summary failed, returning rows only:", err.message);
+    if (summarize) {
+      try {
+        answer = await summarizeResult(question, columns, result.rows);
+      } catch (err) {
+        console.warn("⚠️ Summary failed, returning rows only:", err.message);
+      }
     }
 
     // 5. Success
@@ -65,7 +71,7 @@ export async function askQuestion(question, { schemaText, allowedTables }) {
     question,
     sql: last.sql,
     error: last.error,
-    attempts: MAX_ATTEMPTS,
+    attempts: maxAttempts,
     failedAttempts,
   };
 }

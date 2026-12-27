@@ -6,7 +6,9 @@
   "scripts": {
     "test": "node --test test/",
     "db:test": "node --env-file=.env scripts/test-db.js",
-    "start": "node --env-file=.env src/server.js"
+    "start": "node --env-file=.env src/server.js",
+    "bench": "node --env-file=.env benchmark/run.js",
+    "bench:gold": "node --env-file=.env benchmark/run.js --check-gold"
   },
   "repository": {
     "type": "git",
