@@ -30,6 +30,7 @@ const AskBody = z.object({
 
 // ---------- The app ----------
 const app = express();
+app.set("trust proxy", 1);   // behind Render's proxy: use the real visitor IP for rate limiting
 app.use(express.json({ limit: "10kb" }));   // read JSON bodies, reject anything bigger than 10 KB
 app.use(express.static("public"));           // the frontend (public/index.html, styles.css, app.js)
 

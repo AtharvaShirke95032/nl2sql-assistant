@@ -1,7 +1,7 @@
 -- db/roles.sql
+-- Works on any Postgres: local Docker, Neon, etc.
 
--- Create the user "readonly" with password "readonly_password"
--- (only if it doesn't already exist, so you can run this file again safely)
+-- Create the readonly user if it doesn't exist (safe to re-run)
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'readonly') THEN
@@ -10,27 +10,24 @@ BEGIN
 END
 $$;
 
--- Stop random users from creating new tables
+-- Nobody except table owners may create new tables in public
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
--- Allow readonly to connect to the "store" database
-GRANT CONNECT ON DATABASE store TO readonly;
+-- Allow connecting to THIS database (whatever it's called)
+DO $$
+BEGIN
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO readonly', current_database());
+END
+$$;
 
--- Allow readonly to see the "public" section of the database (where our tables are)
+-- See the public schema, and READ every table in it   (check 1)
 GRANT USAGE ON SCHEMA public TO readonly;
-
--- Allow readonly to READ (SELECT) all our tables. Only reading, nothing else.   ← CHECK 1
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO readonly;
 
--- If admin recreates the tables later (by re-running schema.sql),
--- readonly should automatically be able to read the new ones too
-ALTER DEFAULT PRIVILEGES FOR ROLE admin IN SCHEMA public GRANT SELECT ON TABLES TO readonly;
+-- Tables created later by whoever runs this script are readable too
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO readonly;
 
--- Every connection readonly opens starts in read-only mode   ← CHECK 2
+-- Every session starts read-only   (check 2), with a 5s query timeout and max 10 connections
 ALTER ROLE readonly SET default_transaction_read_only = on;
-
--- readonly can have at most 10 connections open at the same time
-ALTER ROLE readonly CONNECTION LIMIT 10;
-
--- Cancel any single query from readonly that runs longer than 5 seconds
 ALTER ROLE readonly SET statement_timeout = '5s';
+ALTER ROLE readonly CONNECTION LIMIT 10;
