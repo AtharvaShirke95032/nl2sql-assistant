@@ -4,6 +4,12 @@ services:
     container_name: nl2sql-redis
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   postgres:
     image: postgres:17
     container_name: nl2sql-postgres
@@ -15,8 +21,34 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      # Run once, in this order, only when the pgdata volume is empty (first start)
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+      - ./db/roles.sql:/docker-entrypoint-initdb.d/03-roles.sql:ro
+    healthcheck:
+      # -h localhost: the temporary init server only listens on the unix socket,
+      # so this stays unhealthy until the init scripts have finished
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "admin", "-d", "store"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
 
-  
+  app:
+    build: .
+    container_name: nl2sql-app
+    ports:
+      - "3000:3000"
+    environment:
+      READONLY_DATABASE_URL: postgresql://readonly:readonly_password@postgres:5432/store
+      REDIS_URL: redis://redis:6379
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
 volumes:
   pgdata:
-

@@ -31,6 +31,7 @@ const AskBody = z.object({
 // ---------- The app ----------
 const app = express();
 app.use(express.json({ limit: "10kb" }));   // read JSON bodies, reject anything bigger than 10 KB
+app.use(express.static("public"));           // the frontend (public/index.html, styles.css, app.js)
 
 // Quick check that the server is alive
 app.get("/health", (req, res) => {
